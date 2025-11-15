@@ -2,15 +2,16 @@ use std::collections::HashMap;
 
 use regex::Regex;
 
-struct SimpleTokenizer {
+pub struct SimpleTokenizer {
     vocab: HashMap<String, usize>,
     id_to_token: HashMap<usize, String>,
     tokenizer_re: Regex,
     cleanup_re: Regex,
+    unk_id: usize,
 }
 
 impl SimpleTokenizer {
-    fn new(vocab: HashMap<String, usize>) -> Self {
+    pub fn new(vocab: HashMap<String, usize>) -> Self {
         let id_to_token: HashMap<usize, String> = vocab
             .iter()
             .map(|(token, &id)| (id, token.into()))
@@ -21,11 +22,17 @@ impl SimpleTokenizer {
         let cleanup_re =
             Regex::new(r#"\s+([,.?!"()\'])"#).expect("Failed to initialize cleanup_re");
 
+        let unk_id = vocab
+            .get("<|unk|>")
+            .map(|&id| id)
+            .expect("Missing the context token '<|unk|>' in vocab");
+
         Self {
             vocab,
             id_to_token,
             tokenizer_re,
             cleanup_re,
+            unk_id,
         }
     }
 
@@ -37,10 +44,18 @@ impl SimpleTokenizer {
                 self.vocab
                     .get(token)
                     .map(|&id| id)
-                    .ok_or_else(|| format!("Token not found '{token}").into())
+                    .ok_or_else(|| format!("Token not found '{token}'").into())
             })
             .collect();
+        ids
+    }
 
+    pub fn encode_with_unk(&self, text: &str) -> Vec<usize> {
+        let tokens = self.tokenize(text);
+        let ids: Vec<usize> = tokens
+            .iter()
+            .map(|&token| self.vocab.get(token).map(|&id| id).unwrap_or(self.unk_id))
+            .collect();
         ids
     }
 
